@@ -21,12 +21,12 @@ Requests state the minimum CPU and memory requirements for a container. This wil
 +
 [NOTE]
 ====
-It is important to know the resource needs of the application before setting limits and requests to avoid resource starvation or over-allocating resources. If you are unsure of the resource consumption of your application, you can use 'oc adm top pods' to view the current memory and CPU being currently consumed by each pod. Running the following command multiple times while the application is running can help set a general picture:
+It is important to know the resource needs of the application before setting limits and requests to avoid resource starvation or over-allocating resources. If you are unsure of the resource consumption of your application, you can use 'oc adm top pods' to view the current memory and CPU being currently consumed by each pod. Running the following command multiple times while the application is running can help set a general picture. Limit the query to the running application. The completed build pod in this namespace has no live metrics, and `oc adm top pods` stops if any listed pod is missing them.
 ====
 +
 [source,sh,role=execute]
 ----
-oc adm top pods -n microsweeper-ex
+oc adm top pods -n microsweeper-ex -l app.kubernetes.io/name=microsweeper-appservice
 ----
 +
 .Sample Output

@@ -276,7 +276,7 @@ oc adm policy add-cluster-role-to-user cluster-admin admin
 clusterrole.rbac.authorization.k8s.io/cluster-admin added: "admin"
 ----
 
-. Refresh the OpenShift web console - you should now be able to switch to the Administrator view.
+. Refresh the OpenShift web console. The `admin` user now has `cluster-admin` and can use the full console navigation.
 . Get the login command for your new user:
 .. Click on *Cluster Administrator* (your user) on the top right of the console
 .. Click on *Copy Login Command*

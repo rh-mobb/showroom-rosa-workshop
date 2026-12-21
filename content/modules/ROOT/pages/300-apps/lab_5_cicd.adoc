@@ -6,7 +6,7 @@ OpenShift Pipelines is a cloud-native, continuous integration and continuous del
 * OpenShift Pipelines are designed for decentralized teams that work on microservice-based architecture.
 * OpenShift Pipelines use standard CI/CD pipeline definitions that are easy to extend and integrate with the existing Kubernetes tools, enabling you to scale on-demand.
 * You can use OpenShift Pipelines to build images with Kubernetes tools such as Source-to-Image (S2I), Buildah, Buildpacks, and Kaniko that are portable across any Kubernetes platform.
-* You can use the OpenShift Container Platform Developer Console to create Tekton resources, view logs of Pipeline runs, and manage pipelines in your OpenShift Container Platform namespaces.
+* You can use the OpenShift console to create Tekton resources, view logs of Pipeline runs, and manage pipelines in your namespaces.
 
 If you would like to read more about OpenShift Pipelines, https://docs.openshift.com/container-platform/4.13/cicd/pipelines/understanding-openshift-pipelines.html[see the Red Hat documentation].
 
@@ -20,9 +20,9 @@ This section of the workshop requires a personal https://github.com[GitHub] acco
 ====
 
 . Return to your tab with the OpenShift Web Console.
-. Using the menu on the left select *Operator \-> OperatorHub*.
+. Using the menu on the left select *Ecosystem* \-> *Software Catalog*.
 +
-image::/web-console-operatorhub-menu.png[Web Console - OperatorHub Sidebar]
+image::/web-console-operatorhub-menu.png[Web Console - Software Catalog Sidebar]
 
 . In the search box, search for "OpenShift Pipelines" and click on the _Red Hat OpenShift Pipelines_ box.
 +

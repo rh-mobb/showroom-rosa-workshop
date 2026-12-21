@@ -298,7 +298,7 @@ quarkus build --no-tests
 [source,sh,role=execute]
 ----
 oc apply -n microsweeper-ex -f target/kubernetes/openshift.yml
-oc -n microsweeper-ex import-image openjdk-21:1.24 --confirm
+oc -n microsweeper-ex tag --source=docker registry.access.redhat.com/ubi10/openjdk-21:1.24 openjdk-21:1.24
 oc -n microsweeper-ex start-build microsweeper-appservice --from-dir=target/quarkus-app --wait
 oc -n microsweeper-ex rollout status deployment/microsweeper-appservice
 ----
@@ -321,7 +321,7 @@ oc -n microsweeper-ex rollout status deployment/microsweeper-appservice
 
 Let's take a look at what this command did, along with everything that was created in your cluster.
 
-Return to your OpenShift Web Console. 
+Return to your OpenShift Web Console.
 
 [NOTE]
 ====
@@ -335,7 +335,7 @@ echo $COGNITO_ADMIN_PASSWORD
 
 === Container Images
 
-From the Administrator perspective, expand _Builds_ and then _ImageStreams_, and select the _microsweeper-ex_ project.
+In the OpenShift console, expand _Builds_ and then _ImageStreams_, and select the _microsweeper-ex_ project.
 
 image::rosa-console-imagestreams.png[OpenShift Web Console - Imagestreams]
 

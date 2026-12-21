@@ -1,7 +1,7 @@
 == Introduction
 Red Hat® OpenShift® GitOps is an operator that provides a workflow that integrates git repositories, continuous integration/continuous delivery (CI/CD) tools, and Kubernetes to realize faster, more secure, scalable software development, without compromising quality.
 
-OpenShift GitOps enables customers to build and integrate declarative git driven CD workflows directly into their application development platform. 
+OpenShift GitOps enables customers to build and integrate declarative git driven CD workflows directly into their application development platform.
 
 There's no single tool that converts a development pipeline to "DevOps". By implementing a GitOps framework, updates and changes are pushed through declarative code, automating infrastructure and deployment requirements, and CI/CD.
 
@@ -17,13 +17,13 @@ OpenShift and OpenShift GitOps:
 
 == Deploying your Application with OpenShift GitOps
 
-. From the OpenShift Console Administrator view click through *HOME* \-> *Operators* \-> *Operator Hub*, search for "openshift gitops" and click *Install*.
+. From the OpenShift console click *Ecosystem* \-> *Software Catalog*, search for "openshift gitops" and click *Install*.
 +
 For the update channel select *gitops-1.11*. Leave all other defaults and click *Install*.
 +
-image::gitops_operator.png[OpenShift Web Console - OpenShift GitOps in OperatorHub]
+image::gitops_operator.png[OpenShift Web Console - OpenShift GitOps in the Software Catalog]
 
-. Wait until the operator shows as successfully installed (*Installed operator - ready for use*).
+. Wait until the operator shows as successfully installed. You can confirm that under *Ecosystem* \-> *Installed Operators* (*Installed operator - ready for use*).
 
 . In your bastion VM create a new project:
 +
@@ -213,4 +213,4 @@ image::sync_bgd.png[]
 +
 image::bgd_green.png[]
 
-Congratulations! You have successfully deployed OpenShift Gitops 
+Congratulations! You have successfully deployed OpenShift Gitops
