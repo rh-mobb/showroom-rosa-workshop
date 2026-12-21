@@ -6,3 +6,7 @@ Instruction pages are in content/modules/ROOT/pages.
 
 To be intended to be used with Red Hat Demo Platform Showroom but can be built using Antora as well.
 
+== Developing
+
+The lab guide, the catalog item, and the deployer are three repositories. `docs/infrastructure.adoc` explains how they are wired, how to clone AgnosticD v2 and AgnosticV next to this repo, and how to iterate with the `agd` CLI. `docs/local-e2e.adoc` is the provision and destroy runbook.
+

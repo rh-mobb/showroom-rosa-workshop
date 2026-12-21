@@ -1,0 +1,320 @@
+= Developing the ROSA Workshop
+
+This lab guide does not deploy a cluster. Red Hat Demo Platform (RHPDS) builds one by combining a catalog item with a deployer. Local development uses the same deployer through the `agd` CLI and does not order the catalog item.
+
+Read this page to find the repository and the file for a change. The copy-paste provision, the secrets file, and the billing-account failure are in `docs/local-e2e.adoc`. Machine setup for Podman and Python is in `../agnosticd-v2/docs/setup.adoc`.
+
+== Three repositories
+
+Check them out as siblings. `agd` looks one directory above `agnosticd-v2` for vars, secrets, and output.
+
+----
+parent/
+  showroom-rosa-workshop/     this repo, the lab guide
+  agnosticd-v2/               deployer used by the local loop
+  agnosticv/                  catalog items, including ROSA Workshop
+  agnosticd/                  AgnosticD v1, used by a catalog order today
+  agnosticd-v2-vars/          created by ./bin/agd setup
+  agnosticd-v2-secrets/
+  agnosticd-v2-output/
+----
+
+`showroom-rosa-ops-hoe` is a different lab (ROSA Ops Hands-on Experience, catalog `ROSA_OPS_HOE`). Do not edit it for this workshop.
+
+From this repo, clone the two platform repositories into the parent directory. Skip a clone when that directory is already present.
+
+[source,sh]
+----
+git clone https://github.com/rhpds/agnosticd-v2.git ../agnosticd-v2
+git clone https://github.com/rhpds/agnosticv.git ../agnosticv
+git -C ../agnosticd-v2 checkout feat/rosa-workshop-v2
+git -C ../agnosticv checkout feat/rosa-workshop-v2
+----
+
+Create the vars, secrets, and output directories:
+
+[source,sh]
+----
+cd ../agnosticd-v2
+./bin/agd setup
+----
+
+Read `git remote -v` in each checkout before pushing. Several checkouts fetch from `rhpds` and push to a fork. A push to a fork does not change what https://demo.redhat.com deploys, and it does not change a Showroom that is already running.
+
+== Two ways a cluster gets built
+
+|===
+|Path |What runs |When to use it
+
+|Local `agd` loop
+|`agnosticd-v2`, config `openshift-cluster`, installation method `rosa`
+|Changing the lab, the bastion, or the ROSA with hosted control planes install, then testing it yourself
+
+|Catalog order
+|`redhat-cop/agnosticd`, config `rosa-consolidated`, ref from the stage file
+|What a student gets from demo.redhat.com. This is still the v1 deployer. Ordering it does not test `agnosticd-v2`.
+|===
+
+`agd` does not read `ROSA_MOBB/dev.yaml`. Settings that a catalog order would take from that file have to be copied into `../agnosticd-v2-vars/openshift-cluster-rosa.yml`. `docs/local-e2e.adoc` has that file.
+
+== Catalog item
+
+The item is `sandboxes-gpte/ROSA_MOBB`. Its catalog display name is *ROSA Workshop*.
+
+[source,sh]
+----
+../agnosticv/sandboxes-gpte/ROSA_MOBB/
+  common.yaml
+  dev.yaml
+  prod.yaml
+----
+
+There is no `test.yaml`. A missing stage file means that stage is not pinned. Do not invent one.
+
+Read `common.yaml` first, then the stage file. `dev.yaml` overrides `common.yaml` for the dev catalog only. Prod stays on `common.yaml` unless `prod.yaml` also sets the value. `purpose: development` in `dev.yaml` is a cost tag, not a git branch.
+
+The platform default deployer is in `../agnosticv/common.yaml`:
+
+----
+__meta__.deployer.scm_url: https://github.com/redhat-cop/agnosticd.git
+----
+
+A stage file replaces the git ref with `__meta__.deployer.scm_ref`. It does not switch the repository to `agnosticd-v2` unless `scm_url` is set as well. `ROSA_MOBB` does not set `scm_url`.
+
+|===
+|Stage |File |Deployer ref |Who can order it
+
+|Dev
+|`dev.yaml`
+|`development` on `redhat-cop/agnosticd`
+|Groups `rhpds-devs` and `rhpds-content-mobb`
+
+|Prod
+|`prod.yaml`
+|Tag `rosa-mobb-1.2.0`
+|The groups inherited from `common.yaml`
+|===
+
+A dev catalog change is live only after it is on `rhpds/agnosticv` `master`. An AgnosticD v1 change is live for dev only when that ref is `development`. Prod stays on the tag until someone promotes it. Do not move the prod tag unless the task is a promotion.
+
+What `common.yaml` currently orders:
+
+* `env_type: rosa-consolidated`, which is `../agnosticd/ansible/configs/rosa-consolidated/`
+* A ROSA with hosted control planes cluster (`rosa_deploy: true`, `rosa_deploy_hcp: true`)
+* `rosa_version: latest-upgrade` and `rosa_version_base: openshift-v4.19`
+* Bastion image `RHEL96GOLD-latest`, with `java-17-openjdk-devel` in `common_extra_packages`
+* Showroom from `https://github.com/rhpds/showroom-rosa-workshop.git` ref `main`, deployed by the v1 bastion role (`showroom_deploy: true`)
+
+`dev.yaml` adds the v2 Showroom workload and JDK 21 package names, and points Showroom at `https://github.com/rh-mobb/showroom-rosa-workshop.git` ref `dev`. It does not change `env_type`. Until `env_type` becomes `openshift-cluster` and `scm_url` becomes `agnosticd-v2`, a dev order still enters through `rosa-consolidated`.
+
+== AgnosticD v2
+
+The local config name is `openshift-cluster`. Files live in `../agnosticd-v2/ansible/configs/openshift-cluster/`.
+
+|===
+|File |What it does
+
+|`default_vars.yml`
+|Defaults for every cloud: purpose, bastion, output directory
+
+|`aws/default_vars.yml`
+|AWS-only defaults, including the bastion image
+
+|`pre_infra.yml`, `post_infra.yml`
+|Before and after the cloud instances exist
+
+|`software.yml`
+|Includes `host_ocp4_deploy`, which installs the cluster
+
+|`post_software.yml`
+|Runs after the cluster API answers
+
+|`workloads.yml`
+|Loops the `workloads` list from the vars file. Showroom is one entry.
+
+|`destroy_env.yml`, `aws/destroy_env.yml`
+|Tear down
+
+|`sample_vars/openshift-cluster-rosa-aws.yml`
+|Starting point for a ROSA vars file. The file `agd` reads is the one under `agnosticd-v2-vars`, not this sample.
+|===
+
+ROSA itself is the role `host_ocp4_rosa_install`. `host_ocp4_deploy/tasks/rosa.yml` includes it when `host_ocp4_deploy_installation_method` is `rosa`.
+
+|===
+|Task file |What it does
+
+|`tasks/main.yml`
+|Login, skip work when the cluster already exists, choose the HCP Terraform path
+
+|`tasks/rosa_pre_install.yml`
+|Account and version checks before create
+
+|`tasks/rosa_terraform.yml`
+|Terraform apply. Writes the console URL into user data.
+
+|`tasks/rosa_cluster_info.yml`
+|Writes the bastion and cluster facts students see
+
+|`tasks/install_rosa_cli.yml`
+|ROSA CLI on the bastion
+|===
+
+Destroy of that cluster is `host_ocp4_rosa_destroy`. State stays in `../agnosticd-v2-output/<guid>/terraform-hcp/`.
+
+`control_plane_instance_count: 0` and `worker_instance_count: 0` mean AgnosticD creates a bastion only. The workers are the ROSA machine pool, not extra EC2 instances from this config.
+
+Version ids come from `rosa list versions -o json --hosted-cp`. The local vars file uses `rosa_version: latest-upgrade` and `rosa_version_base: openshift-v5.0`, so the upgrade lab still has a target. A specific z-stream is `rosa_version: 5.<minor>.<patch>`. A bare major version such as `5` will not match. The catalog `common.yaml` is still on `openshift-v4.19`. Changing one does not change the other.
+
+The blank open environment has no Satellite. Keep `install_satellite_repositories` and `install_rhn_repositories` false. `install_common_packages: true` still installs packages on the bastion through RHUI. The bastion image on this path is RHEL 10, and `java-17-openjdk-devel` is not in that AppStream. The labs use `java-21-openjdk-devel`.
+
+== The agd CLI
+
+Run `agd` from `../agnosticd-v2`. Always.
+
+[source,sh]
+----
+./bin/agd setup
+./bin/agd provision --guid w426 --config openshift-cluster-rosa --account open
+./bin/agd destroy   --guid w426 --config openshift-cluster-rosa --account open
+./bin/agd stop      --guid w426 --config openshift-cluster-rosa --account open
+./bin/agd start     --guid w426 --config openshift-cluster-rosa --account open
+./bin/agd status    --guid w426 --config openshift-cluster-rosa --account open
+----
+
+|===
+|Flag |File
+
+|`--config openshift-cluster-rosa`
+|`../agnosticd-v2-vars/openshift-cluster-rosa.yml`
+
+|`--account open`
+|`../agnosticd-v2-secrets/secrets-open.yml`
+|===
+
+`--guid` is the short name of the environment. Output for that run is `../agnosticd-v2-output/<guid>/`. Use a new GUID when the AWS account changes. The output directory holds Terraform state, and a reused GUID makes the next destroy act on the previous account's state.
+
+A first provision pulls the execution environment and takes about 45 minutes. Destroy of a hosted control plane takes about 30 minutes. The log is `../agnosticd-v2-output/<guid>/<guid>.log`. Leave the process attached. A wrapper that is killed mid-run leaves the cluster and the state behind.
+
+After a successful provision, these files matter:
+
+|===
+|File |Contents
+
+|`provision-user-data.yaml`
+|Structured facts: bastion host, bastion password, GUID, console URL, kubeconfig path. Keys are updated in place.
+
+|`provision-user-info.yaml`
+|Human messages. Lines are appended. A second provision can leave two bastion password lines. Trust `provision-user-data.yaml`.
+
+|`openshift-cluster_<guid>_kubeconfig`
+|Admin kubeconfig for the cluster
+
+|`terraform-hcp/`
+|State destroy needs
+|===
+
+Destroy the GUID before you retire the AWS account. Stopping or deleting the open environment does not remove the hosted control plane.
+
+== AWS Blank Open Environment
+
+Order *AWS Blank Open Environment* from https://demo.redhat.com. The catalog item is `sandboxes-gpte/SANDBOX_OPEN`. Choose the region on the order form. Provision takes about 10 minutes. The service page then prints an access key, a secret key, a Route 53 domain with a leading dot, and a web console password.
+
+`base_domain` is that Route 53 domain without the leading dot. AgnosticD creates records at `<guid>.<base_domain>`. A zone from another account will not resolve here.
+
+The keys are long-lived IAM user keys. Do not set `aws_session_token`, and do not export one from a different secrets file.
+
+`rosa_token` has to be an offline token. `rosa token` without `--refresh` prints a 15-minute access token, which expires while the provision is still running. `rosa token --refresh` prints the offline token. The token downloaded from https://console.redhat.com/openshift/token/rosa is the same kind of value.
+
+The open environment does not link itself to every ROSA token's AWS Marketplace billing account. The catalog value `017310218799` and the sandbox account itself have both failed this loop with `CLUSTERS-MGMT-400`. `docs/local-e2e.adoc` records which account id worked and the exact secrets file.
+
+Keep the keys, the token, and the console password out of git.
+
+== Inner loop
+
+=== Lab pages
+
+Student pages are AsciiDoc under `content/modules/ROOT/pages/`. The outline is `content/modules/ROOT/nav.adoc`. A page that is not in the nav does not appear.
+
+Preview on the laptop, without a cluster:
+
+[source,sh]
+----
+utilities/lab-build
+utilities/lab-serve
+----
+
+Open http://localhost:8443/index.html. This build does not inject provision facts, so pages that branch on an empty console URL show the "create the cluster yourself" path. Keep that path working.
+
+Preview with the facts from a provision:
+
+[source,sh]
+----
+export SHOWROOM_USER_DATA=../agnosticd-v2-output/<guid>/provision-user-data.yaml
+utilities/lab-build
+utilities/lab-serve
+----
+
+`utilities/lab-serve` is static HTML. Execute blocks and the Wetty terminal run only in the cluster Showroom.
+
+=== Lab pages on a running cluster
+
+Showroom clones `ocp4_workload_showroom_content_git_repo` at `ocp4_workload_showroom_content_git_repo_ref` while the pod starts. For this loop that is `rh-mobb/showroom-rosa-workshop`, ref `dev`.
+
+Push that branch, then restart the deployment so the git-cloner runs again:
+
+[source,sh]
+----
+oc -n showroom-<guid> rollout restart deploy/showroom
+oc -n showroom-<guid> rollout status deploy/showroom
+----
+
+The content container can confirm the commit:
+
+[source,sh]
+----
+oc -n showroom-<guid> exec deploy/showroom -c content -- \
+  git -c safe.directory=/showroom/repo -C /showroom/repo log -1 --oneline
+----
+
+A push alone leaves the running pod on the commit it cloned. The published page path is `/modules/<module>/<page>.html`.
+
+=== Deployer and vars
+
+Change the local cluster or the bastion packages in `../agnosticd-v2-vars/openshift-cluster-rosa.yml` when the change is for this account only. Change `../agnosticd-v2/ansible/roles/host_ocp4_rosa_install/` or `configs/openshift-cluster/` when every future provision should behave that way.
+
+Re-run `./bin/agd provision` with the same GUID to continue from Terraform state. Use a new GUID when you want a clean cluster. Destroy the old GUID when you are finished with it.
+
+=== Catalog
+
+Edit `dev.yaml` for a dev-catalog-only change: who can order it, the deployer git ref, the dev Showroom repo. Edit `common.yaml` only when every stage, including prod, should change. Neither edit affects a cluster you already built with `agd`. Neither edit is live on demo.redhat.com until it is merged to `rhpds/agnosticv` `master`.
+
+== Where to edit
+
+|===
+|Change |Edit
+
+|Lab pages, navigation, screenshots
+|`content/modules/ROOT/pages/` and `nav.adoc` in this repo
+
+|Who can order the dev item, deployer git ref for the dev catalog
+|`../agnosticv/sandboxes-gpte/ROSA_MOBB/dev.yaml`
+
+|What every catalog stage installs, including prod
+|`../agnosticv/sandboxes-gpte/ROSA_MOBB/common.yaml`
+
+|Prod deployer pin
+|`../agnosticv/sandboxes-gpte/ROSA_MOBB/prod.yaml`
+
+|This account's ROSA version, bastion packages, Showroom repo
+|`../agnosticd-v2-vars/openshift-cluster-rosa.yml`
+
+|How the hosted control plane is created or destroyed
+|`../agnosticd-v2/ansible/roles/host_ocp4_rosa_install/` and `host_ocp4_rosa_destroy/`
+
+|How the bastion and the workload loop are assembled
+|`../agnosticd-v2/ansible/configs/openshift-cluster/`
+
+|The cluster a catalog order builds today
+|`../agnosticd/ansible/configs/rosa-consolidated/`
+|===

@@ -1,5 +1,7 @@
 = Local end-to-end test of the ROSA Workshop
 
+How the three repositories fit together, and where to edit each one, is in `docs/infrastructure.adoc`. This page is the command runbook for one local provision.
+
 This run builds a ROSA with hosted control planes cluster from the `feat/rosa-workshop-v2` branches and serves this lab as an in-cluster Showroom route. It uses an AWS account from the Red Hat Demo Platform. It does not order the ROSA Workshop catalog item. That order still deploys the v1 config from `rhpds/agnosticv` `master`.
 
 `agd` does not read `ROSA_MOBB/dev.yaml`. The vars file below repeats the Showroom settings from that file.
