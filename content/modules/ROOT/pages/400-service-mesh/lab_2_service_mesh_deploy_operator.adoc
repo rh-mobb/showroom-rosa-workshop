@@ -33,7 +33,8 @@ rosa describe cluster -c rosa-${GUID} | grep Console
 +
 image::operatorhub.png[Software Catalog]
 
-. Type the name of the Operator into the filter box and select the Red Hat version of the Operator.
+. Type the name of the Operator (Red Hat OpenShift Service Mesh 3
+, and Kiali Operator provided by Red Hat) into the filter box and select the Red Hat version of the Operator.
 Community versions of the Operators are not supported.
 . Click *Install*.
 . On the *Install Operator* page for each Operator, accept the default settings.

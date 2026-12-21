@@ -67,7 +67,22 @@ Kiali is an observability console for the OpenShift Service Mesh with service me
 It helps you understand the structure and health of your service mesh by monitoring traffic flow to infer the topology and report errors.
 
 Kiali reads metrics from OpenShift user-workload monitoring, which you enabled with the control plane.
-Create the console and grant it access to that monitoring.
+The Kiali resource stays in `istio-system`, which is the namespace the Service Mesh 3 documentation uses.
+Kiali Operator 2.33 only reconciles a `Kiali` resource in `openshift-operators` unless you add the mesh namespace to its allow list.
+
+. Allow the operator to manage Kiali in `istio-system`:
++
+[source,sh,role=execute]
+----
+oc patch subscription kiali-ossm -n openshift-operators --type=merge -p '{"spec":{"config":{"env":[{"name":"KIALI_CR_ALLOWED_NAMESPACES","value":"openshift-operators,istio-system"}]}}}'
+----
++
+Wait until the Kiali operator pod has restarted before you continue.
++
+[source,sh,role=execute]
+----
+oc rollout status deploy/kiali-operator -n openshift-operators
+----
 
 . Create the Kiali service account binding and the Kiali resource:
 +
@@ -104,6 +119,8 @@ spec:
       thanos_proxy:
         enabled: true
       url: https://thanos-querier.openshift-monitoring.svc.cluster.local:9091
+    grafana:
+      enabled: false
 EOF
 ----
 

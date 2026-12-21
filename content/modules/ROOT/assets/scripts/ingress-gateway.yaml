@@ -27,6 +27,8 @@ spec:
       annotations:
         inject.istio.io/templates: gateway
       labels:
+        app: istio-ingressgateway
+        version: v1
         istio: ingressgateway
         sidecar.istio.io/inject: "true"
     spec:
