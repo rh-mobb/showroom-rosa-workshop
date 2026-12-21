@@ -1,0 +1,26 @@
+---
+# Generated local playbook: content copy lives under .cache/showroom/content with merged antora.yml
+site:
+  title: ROSA Workshop
+  start_page: modules::index.adoc
+
+content:
+  sources:
+  - url: .
+    start_path: .cache/showroom/content
+
+ui:
+  bundle:
+    url: https://github.com/rhpds/rhdp_showroom_theme/releases/download/v0.0.1/ui-bundle.zip
+
+runtime:
+  cache_dir: ./.cache/antora
+
+output:
+  dir: ./www
+
+antora:
+  extensions:
+  - id: dev-mode
+    require: ./content/lib/dev-mode.js
+    enabled: false

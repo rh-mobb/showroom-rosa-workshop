@@ -19,10 +19,10 @@ rosa version
 ----
 +
 .Sample Output
-[source,texinfo]
+[source,text]
 ----
-1.2.37
-Your ROSA CLI is up to date.
+I: 1.2.68
+I: Your ROSA CLI is up to date.
 ----
 
 . Verify that the `aws` command line tool is installed:
@@ -35,7 +35,7 @@ aws --version
 .Sample Output
 [source,text,options=nowrap]
 ----
-aws-cli/2.15.39 Python/3.11.8 Linux/5.14.0-362.18.1.el9_3.x86_64 exe/x86_64.rhel.9 prompt/off
+aws-cli/2.44.3 Python/3.14.10 Linux/6.12.0-211.78.1.el10_2.x86_64 exe/x86_64.rhel.10
 ----
 
 . Verify that the `aws` command line tool is configured correctly:
@@ -46,16 +46,32 @@ aws sts get-caller-identity
 ----
 +
 .Sample Output
-[source,texinfo]
+[source,text]
 ----
 {
-    "UserId": "AIDA52VPS74UJLY4GUW7L",
-    "Account": "950629760808",
-    "Arn": "arn:aws:iam::950629760808:user/wkulhane@redhat.com-nhnv4"
+    "UserId": "AIDAXXXXXXXXXXXXXXXX",
+    "Account": "123456789012",
+    "Arn": "arn:aws:iam::123456789012:user/open-environment-example"
 }
 ----
++
+Your account ID and IAM user name come from the AWS Open Environment provisioned for this workshop.
 
-. Verify that the `oc` CLI is installed correctly
+. Verify that the `oc` CLI is installed (match the version provisioned for this workshop, for example 5.0.3):
++
+[source,sh,role=execute]
+----
+oc version --client
+----
++
+.Sample Output
+[source,text]
+----
+Client Version: 5.0.3
+Kustomize Version: v5.8.1
+----
++
+You can also run `rosa verify openshift-client`:
 +
 [source,sh,role=execute]
 ----
@@ -63,11 +79,13 @@ rosa verify openshift-client
 ----
 +
 .Sample Output
-[source,texinfo,options=nowrap]
+[source,text,options=nowrap]
 ----
 I: Verifying whether OpenShift command-line tool is available...
-I: Current OpenShift Client Version: 4.15.9
+I: Current OpenShift Client Version: 5.0.3
 ----
++
+On some ROSA CLI builds you may see a warning about the client even when `oc version --client` shows the same major version as the cluster. If that happens, trust `oc version --client` and continue.
 
 . Rosa login
 +
@@ -77,9 +95,9 @@ rosa login
 ----
 +
 .Sample Output
-[source,texinfo]
+[source,text]
 ----
-I: Logged in as 'rhpds-cloud' on 'https://api.openshift.com'
+I: Logged in as 'your-ocm-username' on 'https://api.openshift.com'
 ----
 +
 [NOTE]
@@ -97,20 +115,22 @@ rosa whoami
 ----
 +
 .Sample Output
-[source,texinfo]
+[source,text,options=nowrap]
 ----
-AWS ARN:                      arn:aws:iam::950629760808:user/wkulhane@redhat.com-nhnv4
-AWS Account ID:               950629760808
+AWS ARN:                      arn:aws:iam::123456789012:user/open-environment-example
+AWS Account ID:               123456789012
 AWS Default Region:           us-east-2
 OCM API:                      https://api.openshift.com
-OCM Account Email:            rhpds-admins+cloud@redhat.com
-OCM Account ID:               1z8a-------------------HD9l
-OCM Account Name:             RHPDS Cloud
-OCM Account Username:         rhpds-cloud
-OCM Organization External ID: 1234567890
-OCM Organization ID:          1z8-------------------0ZL
-OCM Organization Name:        Red Hat, Inc.
+OCM Account Email:            you@example.com
+OCM Account ID:               39SLhJHqPQ1oS8yvvnWOZdvJiZr
+OCM Account Name:             Your Name
+OCM Account Username:         your-ocm-username
+OCM Organization External ID: 16635089
+OCM Organization ID:          2JsvywBGBOA76M26WQyfUl1yel3
+OCM Organization Name:        Your Organization
 ----
++
+The AWS account is the workshop sandbox. OCM account and organization values come from the Red Hat account you used for the ROSA token.
 
 === Review quota
 
@@ -122,7 +142,7 @@ rosa verify quota
 ----
 +
 .Sample Output
-[source,texinfo,options=nowrap]
+[source,text,options=nowrap]
 ----
 I: Validating AWS quota...
 I: AWS quota ok. If cluster installation fails, validate actual AWS resource usage against https://docs.openshift.com/

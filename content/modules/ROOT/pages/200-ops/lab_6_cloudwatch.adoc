@@ -128,7 +128,7 @@ In this section we will install the OpenShift Cluster Logging Operator on the RO
 
 [NOTE]
 ====
-OpenShift Logging 6.x uses a new API (`observability.openshift.io/v1`) for `ClusterLogForwarder` and no longer requires a separate `ClusterLogging` object. The operator channel must be set to a `stable-6.y` channel (e.g. `stable-6.4`).
+OpenShift Logging 6.x uses a new API (`observability.openshift.io/v1`) for `ClusterLogForwarder` and no longer requires a separate `ClusterLogging` object. The operator channel must be set to a `stable-6.y` channel (e.g. `stable-6.7`).
 ====
 
 . Now, we need to deploy the OpenShift Cluster Logging Operator. We'll need a Namespace, an OperatorGroup, and a Subscription.
@@ -163,7 +163,7 @@ metadata:
   name: cluster-logging
   namespace: openshift-logging
 spec:
-  channel: stable-6.4
+  channel: stable-6.7
   installPlanApproval: Automatic
   name: cluster-logging
   source: redhat-operators
@@ -340,6 +340,6 @@ You've successfully forwarded your cluster's logs to the Amazon CloudWatch servi
 Here you learned:
 
 * Create an AWS IAM trust policy and role to grant your cluster access to Amazon CloudWatch
-* Install the OpenShift Cluster Logging Operator (channel `stable-6.4`) in your cluster
+* Install the OpenShift Cluster Logging Operator (channel `stable-6.7`) in your cluster
 * Create the `logcollector` service account with the required RBAC permissions
 * Configure a `ClusterLogForwarder` (new `observability.openshift.io/v1` API) to forward infrastructure, audit and application logs to Amazon CloudWatch

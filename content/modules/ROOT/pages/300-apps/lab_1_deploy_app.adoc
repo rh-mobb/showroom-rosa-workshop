@@ -189,14 +189,15 @@ serviceaccount/microsweeper annotated
 
 Now that we've got a DynamoDB instance up and running and our IRSA configuration completed, let's build and deploy our application.
 
-. In order to build the application you will need the Java JDK 17 and the Quarkus CLI installed. Java JDK 17 is already installed on your bastion VM so let's install the Quarkus CLI:
+. In order to build the application you will need the Java JDK 21 and the Quarkus CLI installed. Java JDK 21 is already installed on your bastion VM so let's install the Quarkus CLI:
 +
 [source,sh,role=execute]
 ----
 curl -Ls https://sh.jbang.dev | bash -s - trust add https://repo1.maven.org/maven2/io/quarkus/quarkus-cli/
 curl -Ls https://sh.jbang.dev | bash -s - app install --fresh --force quarkus@quarkusio
 
-echo "export JAVA_HOME=/usr/lib/jvm/jre-17-openjdk" >>${HOME}/.bashrc
+sed -i '/JAVA_HOME=.*openjdk/d' ${HOME}/.bashrc
+echo "export JAVA_HOME=/usr/lib/jvm/java-21-openjdk" >>${HOME}/.bashrc
 echo "export PATH=\$JAVA_HOME/bin:\$PATH" >>${HOME}/.bashrc
 
 source ${HOME}/.bashrc
@@ -222,8 +223,13 @@ To do so, run the following command:
 ----
 cd ${HOME}
 
-git clone https://github.com/rh-mobb/rosa-workshop-app.git
+git clone -b ROSA --depth 1 https://github.com/rh-mobb/microsweeper-quarkus.git rosa-workshop-app
 ----
++
+[TIP]
+====
+The `ROSA` branch of `rh-mobb/microsweeper-quarkus` is built for this lab: Quarkus 4.x, JDK 21, the AWS STS library for the service-account token, and `dynamodb.table` for the score table.
+====
 
 . Next, let's change directory into the newly cloned Git repository.
 To do so, run the following command:
@@ -262,10 +268,13 @@ dynamodb.table=microsweeper-scores-${GUID}
 
 # OpenShift configurations
 %prod.quarkus.kubernetes-client.trust-certs=true
-%prod.quarkus.kubernetes.deploy=true
+%prod.quarkus.kubernetes.deploy=false
 %prod.quarkus.kubernetes.deployment-target=openshift
-%prod.quarkus.openshift.build-strategy=docker
+%prod.quarkus.container-image.build=false
+%prod.quarkus.openshift.build-strategy=binary
 %prod.quarkus.openshift.route.expose=true
+%prod.quarkus.openshift.route.tls.termination=edge
+%prod.quarkus.openshift.route.tls.insecure-edge-termination-policy=Allow
 %prod.quarkus.openshift.service-account=microsweeper
 
 # To make Quarkus use Deployment instead of DeploymentConfig
@@ -274,13 +283,24 @@ dynamodb.table=microsweeper-scores-${GUID}
 EOF
 ----
 
-. Now that we've provided the proper configuration, we will build our application.
-We'll do this using https://github.com/openshift/source-to-image[source-to-image,window=_blank], a tool built-in to OpenShift.
-To start the build and deploy, run the following command:
+. Package the application on the bastion and generate the OpenShift manifests.
+Quarkus writes the manifests under `target/kubernetes/` and does not upload anything to the cluster.
 +
 [source,sh,role=execute]
 ----
+cd ${HOME}/rosa-workshop-app
 quarkus build --no-tests
+----
++
+. Apply those manifests, then start the OpenShift binary build with `oc`.
+`oc` uploads `target/quarkus-app` and returns. The build pod can then leave its init container and build the image. On this cluster that finishes in well under a minute.
++
+[source,sh,role=execute]
+----
+oc apply -n microsweeper-ex -f target/kubernetes/openshift.yml
+oc -n microsweeper-ex import-image openjdk-21:1.24 --confirm
+oc -n microsweeper-ex start-build microsweeper-appservice --from-dir=target/quarkus-app --wait
+oc -n microsweeper-ex rollout status deployment/microsweeper-appservice
 ----
 +
 .Sample Output

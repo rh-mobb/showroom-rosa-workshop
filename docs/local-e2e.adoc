@@ -1,0 +1,286 @@
+= Local end-to-end test of the ROSA Workshop
+
+This run builds a ROSA with hosted control planes cluster from the `feat/rosa-workshop-v2` branches and serves this lab as an in-cluster Showroom route. It uses an AWS account from the Red Hat Demo Platform. It does not order the ROSA Workshop catalog item. That order still deploys the v1 config from `rhpds/agnosticv` `master`.
+
+`agd` does not read `ROSA_MOBB/dev.yaml`. The vars file below repeats the Showroom settings from that file.
+
+One-time machine setup (Podman, Python 3.12+) is in `../agnosticd-v2/docs/setup.adoc`.
+
+== Directory layout
+
+This repo, AgnosticV, and AgnosticD v2 are siblings. `agd` looks one directory above `agnosticd-v2` for vars, secrets, and output.
+
+----
+parent/
+  showroom-rosa-workshop/     this repo
+  agnosticd-v2/               deployer
+  agnosticv/                  catalog
+  agnosticd-v2-vars/          created by ./bin/agd setup
+  agnosticd-v2-secrets/
+  agnosticd-v2-output/
+----
+
+From this repo, clone the other two into the parent directory. Skip a clone when that directory is already present.
+
+[source,sh]
+----
+git clone https://github.com/rhpds/agnosticd-v2.git ../agnosticd-v2
+git clone https://github.com/rhpds/agnosticv.git ../agnosticv
+git -C ../agnosticd-v2 checkout feat/rosa-workshop-v2
+git -C ../agnosticv checkout feat/rosa-workshop-v2
+----
+
+Create the vars, secrets, and output directories:
+
+[source,sh]
+----
+cd ../agnosticd-v2
+./bin/agd setup
+----
+
+== AWS Blank Open Environment
+
+Order *AWS Blank Open Environment* from https://demo.redhat.com. The catalog item is `sandboxes-gpte/SANDBOX_OPEN`. You choose the AWS region on the order form. Provision takes about 10 minutes. The service page then shows a message like this (values below are fake):
+
+----
+Your AWS credentials are:
+
+AWS_ACCESS_KEY_ID: AKIAEXAMPLE
+
+AWS_SECRET_ACCESS_KEY: example-secret-access-key
+
+Top level route53 domain: .sandbox1234.opentlc.com
+
+Web Console Access: https://123456789012.signin.aws.amazon.com/console
+
+Web Console Credentials: open-environment-example-admin / example-console-password
+----
+
+That message does not include the region. This test uses `us-east-2`, the region selected on the order form.
+
+These are long-lived IAM user keys. Do not set `aws_session_token`.
+
+The Route 53 line is the hosted zone, with a leading dot. `base_domain` is that value without the dot. For the example above that is `sandbox1234.opentlc.com`. AgnosticD creates records at `<guid>.<base_domain>`. A zone from another account, including a personal lab zone, will not resolve here.
+
+The web console URL, username, and password are for the browser only. Do not put them in the secrets file.
+
+The open environment does not include a ROSA token, and the shell does not set `ROSA_TOKEN`. `rosa_token` has to be an offline token. `rosa token` without `--refresh` prints a 15-minute access token, which expires while the provision is still running. Either of these two values works:
+
+. *CLI refresh token.* If `rosa` is already logged in, print the stored offline token and copy it into `rosa_token`:
++
+[source,sh]
+----
+rosa token --refresh
+----
++
+If that fails, download a token from https://console.redhat.com/openshift/token/rosa, log in, and print the refresh token:
++
+[source,sh]
+----
+rosa login --token <token from the console>
+rosa token --refresh
+----
+
+. *Downloaded token.* Open https://console.redhat.com/openshift/token/rosa and copy the token from that page straight into `rosa_token`. No `rosa` command is required.
+
+Keep the keys, the token, and the console password out of git and out of this repo.
+
+== Account secrets
+
+`--account` selects `../agnosticd-v2-secrets/secrets-<account>.yml`. This example uses the account name `open`. Copy the two AWS keys straight from the message. Strip the leading dot from the Route 53 domain.
+
+.`../agnosticd-v2-secrets/secrets-open.yml`
+[source,yaml]
+----
+---
+aws_access_key_id: AKIAEXAMPLE
+aws_secret_access_key: example-secret-access-key
+# Not printed in the credentials message. This open environment is us-east-2.
+aws_region: us-east-2
+base_domain: sandbox1234.opentlc.com
+agnosticd_aws_capacity_reservation_enable: false
+rosa_token: <ROSA token>
+----
+
+`aws_billing_account_id` must be an AWS account that is linked to the ROSA token's organization in AWS Marketplace. The catalog value `017310218799` belongs to the RHPDS organization. A token from `rosa token --refresh` on a developer laptop is a different organization, and the blank open environment's own account is not linked to that organization either. Cluster create then fails with `CLUSTERS-MGMT-400`. For this token, set `aws_billing_account_id` to the AWS account already linked to that same organization. The cluster and the bastion still run in the open environment. The `r5oe` apply failed once with `017310218799` and once with the sandbox account itself. The retry uses the linked account and continues from the Terraform state in the output directory.
+
+[cols="2,2,3", options="header"]
+|===
+|Open environment message
+|Secrets key
+|Notes
+
+|`AWS_ACCESS_KEY_ID`
+|`aws_access_key_id`
+|Copy the value.
+
+|`AWS_SECRET_ACCESS_KEY`
+|`aws_secret_access_key`
+|Copy the value.
+
+|`Top level route53 domain`
+|`base_domain`
+|Drop the leading dot. `.sandbox1234.opentlc.com` becomes `sandbox1234.opentlc.com`.
+
+|Region chosen on the order form
+|`aws_region`
+|Not printed in the credentials message. This test is `us-east-2`.
+
+|`rosa token --refresh`, or the token downloaded from console.redhat.com
+|`rosa_token`
+|Either value is the offline token. `rosa token` without `--refresh` is only valid for 15 minutes.
+
+|Web console URL, username, password
+|
+|Do not copy these into the file.
+|===
+
+`secrets.yml` in the same directory can stay as the template `./bin/agd setup` copied. This ROSA path does not read `ocp4_pull_secret`.
+
+== Vars file
+
+`--config` selects `../agnosticd-v2-vars/<config>.yml`. Replace the SSH key with your own public key. Set `ocp4_workload_showroom_content_git_repo_ref` to the lab branch you are testing. `dev` matches `ROSA_MOBB/dev.yaml`.
+
+The blank account has no Satellite, so `install_satellite_repositories` and `install_rhn_repositories` stay false. `install_common_packages: true` still runs `dnf` over RHUI on the bastion: the common list includes `git`, `jq`, and `tmux`; `host_common_packages_extra` adds OpenJDK 21 (`java-21-openjdk-devel` on the default RHEL 10 bastion), `maven`, and the other packages the MOBB labs expect on the bastion.
+
+.`../agnosticd-v2-vars/openshift-cluster-rosa.yml`
+[source,yaml]
+----
+---
+cloud_provider: aws
+config: openshift-cluster
+host_ocp4_deploy_installation_method: rosa
+purpose: development
+
+rosa_version: latest-upgrade
+rosa_version_base: openshift-v5.0
+rosa_channel_group: stable
+rosa_compute_machine_type: m6a.xlarge
+
+install_satellite_repositories: false
+install_rhn_repositories: false
+install_common_packages: true
+host_common_packages_extra:
+- ansible-core
+- java-21-openjdk-devel
+- maven
+- podman
+- python3-devel
+- systemd-container
+- tzdata-java
+
+bastion_instance_type: t3a.small
+control_plane_instance_count: 0
+worker_instance_count: 0
+
+cloud_tags:
+- owner: <your user id>
+- Purpose: development
+- config: "{{ config }}"
+- guid: "{{ guid }}"
+
+host_ssh_authorized_keys:
+- key: <your ssh public key>
+
+requirements_content:
+  collections:
+  - name: https://github.com/rhpds/showroom.git
+    type: git
+    version: v1.11.1
+
+workloads:
+- agnosticd.showroom.ocp4_workload_showroom
+
+ocp4_workload_showroom_content_git_repo: https://github.com/rh-mobb/showroom-rosa-workshop.git
+ocp4_workload_showroom_content_git_repo_ref: dev
+ocp4_workload_showroom_terminal_type: wetty
+ocp4_workload_showroom_wetty_ssh_bastion_login: true
+----
+
+== Provision
+
+Use a new short GUID for each account. `../agnosticd-v2-output/r5dev` still holds Terraform state and a kubeconfig from a cluster that was destroyed in a different AWS account. Reusing that GUID would make the next destroy act on the wrong state. The open-environment run uses `r5oe`.
+
+Run this from `agnosticd-v2`. The first run pulls the execution environment and takes about 45 minutes. Do not use a wrapper that exports `AWS_SESSION_TOKEN` from another secrets file. This account's keys are long-lived.
+
+[source,sh]
+----
+./bin/agd provision --guid r5oe --config openshift-cluster-rosa --account open
+----
+
+The log is `../agnosticd-v2-output/r5oe/r5oe.log`. The cluster API is a `*.openshiftapps.com` URL. The bastion name is `bastion.<guid>.<base_domain>`. Showroom is an OpenShift route on the cluster apps domain, and its Wetty terminal SSHes to that bastion. The route hostname is in the provision log.
+
+Terraform state stays in `../agnosticd-v2-output/<guid>/terraform-hcp/`. Destroy uses that directory.
+
+== Destroy
+
+Destroy the GUID before you delete the open environment. Stopping or deleting the AWS account does not remove the hosted control plane.
+
+[source,sh]
+----
+./bin/agd destroy --guid r5oe --config openshift-cluster-rosa --account open
+----
+
+Then retire the AWS Blank Open Environment from https://demo.redhat.com.
+
+== Preview lab content locally
+
+Edit AsciiDoc under `content/modules/ROOT/pages/` and list new pages in `content/modules/ROOT/nav.adoc`. You can preview the built site on your laptop without pushing to Git or recycling the in-cluster Showroom pod.
+
+=== Quick preview (no cluster attributes)
+
+From this repo, with Podman or Docker available:
+
+[source,sh]
+----
+utilities/lab-build
+utilities/lab-serve
+----
+
+Open http://localhost:8443/index.html
+
+This build does **not** inject AgnosticD `user_data`. Attributes such as `rosa_openshift_console_url` stay empty. `100-setup/lab_2_cluster_creation.adoc` then shows the *create the cluster yourself* branch. Keep that branch valid for sandboxes where students still install ROSA by hand.
+
+=== Preview with variables from a live provision
+
+In-cluster Showroom merges `provision-user-data.yaml` into Antora at build time. The same merge is available locally:
+
+[source,sh]
+----
+export SHOWROOM_USER_DATA=../agnosticd-v2-output/r5oe/provision-user-data.yaml
+utilities/lab-build
+utilities/lab-serve
+----
+
+Replace `r5oe` with your `--guid`. AgnosticD writes the file at `../agnosticd-v2-output/<guid>/provision-user-data.yaml` after a successful provision.
+
+That run:
+
+* Copies `content/` into `.cache/showroom/content/` and merges every key from the YAML into `asciidoc.attributes` (for example `rosa_openshift_console_url`, `rosa_openshift_admin_user`, bastion host and password, `guid`).
+* Sets `GUID` from `guid` and substitutes `${GUID}` in generated HTML so command examples read like the in-cluster lab.
+* Fills a few keys v2 does not write yet (`rosa_deploy_hcp`, `rosa_version_next`) and derives `rosa_subdomain_base` from `openshift_cluster_ingress_domain` when needed.
+
+Use `100-setup/lab_0_debug_vars.adoc` in the local site to confirm which attributes resolved. With `SHOWROOM_USER_DATA` set, `lab_2_cluster_creation.adoc` should show the *cluster already provisioned* path, matching the Showroom route on the cluster.
+
+Implementation: `utilities/merge-user-data-into-antora.py` and `default-site-local.yml`. Ruby or PyYAML is used to parse YAML; macOS Ruby is enough when PyYAML is not installed.
+
+=== What local preview does not do
+
+`utilities/lab-serve` serves static HTML only. It does not run Showroom **Execute** blocks, Wetty, or the split terminal UI. Use the cluster Showroom URL from `provision-user-info.yaml` for hands-on steps.
+
+=== Refresh content on the running cluster
+
+The pod clones `ocp4_workload_showroom_content_git_repo` at `ocp4_workload_showroom_content_git_repo_ref` (see the vars file above). Local edits are **not** visible on the cluster until:
+
+. You push to that Git branch, then delete the Showroom pod (or rollout restart) in `showroom-<guid>` so the git-cloner runs again, or
+. After `utilities/lab-build` with `SHOWROOM_USER_DATA`, copy `www/` into the pod with `oc cp` (fast for AsciiDoc-only tweaks; lost on pod restart).
+
+For day-to-day writing, prefer **local preview with `SHOWROOM_USER_DATA`** plus the cluster URL when you need the terminal.
+
+== Run log
+
+ROSA HCP defaults to **single-AZ** with **two** workers (`rosa_availability_zones_count` and `rosa_compute_replicas` in `host_ocp4_rosa_install`). Set both to `3` for multi-AZ.
+
+The `r5oe` provision against the AWS Blank Open Environment in `us-east-2` finished with `failed=0` on 2026-12-18. That first `r5oe` run used the old three-AZ default before single-AZ was added. Bastion DNS is `bastion.r5oe.sandbox2624.opentlc.com`. The cluster API is `https://api.rosa-r5oe.p7b9.p3.openshiftapps.com:443`. Showroom is the in-cluster route `https://showroom-showroom-r5oe.apps.rosa.rosa-r5oe.p7b9.p3.openshiftapps.com/` and returned HTTP 200. The showroom role reported the pod ready. Wetty logs into the bastion.
+
+Two applies failed before that, both `CLUSTERS-MGMT-400` from AWS Marketplace billing, after the VPC already existed. The successful apply reused that Terraform state. `aws_billing_account_id` is the account linked to the same organization as the ROSA token, not the catalog billing account and not the sandbox account.

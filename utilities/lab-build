@@ -39,11 +39,40 @@ if [ "$os_name" = "Linux" ]; then
   volume_mount_flag=":z"
 fi
 
+SITE_PLAYBOOK="default-site.yml"
+USER_DATA="${SHOWROOM_USER_DATA:-}"
+
+if [[ -n "${USER_DATA}" ]]; then
+  if [[ ! -f "${USER_DATA}" ]]; then
+    echo "SHOWROOM_USER_DATA is set but not a file: ${USER_DATA}"
+    exit 1
+  fi
+  echo "Merging attributes from ${USER_DATA} (same keys as in-cluster Showroom user_data)"
+  rm -rf ./.cache/showroom/content
+  mkdir -p ./.cache/showroom/content
+  rsync -a --exclude antora.yml ./content/ ./.cache/showroom/content/
+  python3 ./utilities/merge-user-data-into-antora.py \
+    "${USER_DATA}" ./.cache/showroom/content/antora.yml
+  SITE_PLAYBOOK="default-site-local.yml"
+fi
+
 ${CONTAINER_RUNTIME} \
   run --rm --name showroom-builder \
   --platform linux/amd64 \
   -v "./:/antora${volume_mount_flag}" \
-  docker.io/antora/antora default-site.yml
+  docker.io/antora/antora "${SITE_PLAYBOOK}"
+
+if [[ -n "${USER_DATA}" ]]; then
+  GUID="$(ruby -ryaml -e "puts YAML.load_file('${USER_DATA}').fetch('guid','')")"
+  if [[ -n "${GUID}" ]]; then
+    echo "Replacing \${GUID} with ${GUID} in generated HTML (local preview only)"
+    while IFS= read -r -d '' f; do
+      if sed -i.bak "s/\\\${GUID}/${GUID}/g" "${f}"; then
+        rm -f "${f}.bak"
+      fi
+    done < <(find ./www -name '*.html' -print0 2>/dev/null)
+  fi
+fi
 
 echo "Build process complete. Check the ./www folder for the generated site."
 echo "To view the site locally, run the following command: utilities/lab-serve"

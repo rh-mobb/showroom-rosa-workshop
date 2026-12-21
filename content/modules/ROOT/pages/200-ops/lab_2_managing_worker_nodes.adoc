@@ -7,7 +7,7 @@ Many of these changes are done using Machine Pools. Machine Pools ensure that a 
 Here are some of the advantages of using ROSA Machine Pools to manage the size of your cluster
 
 * Scalability - A ROSA Machine Pool enables horizontal scaling of your cluster. It can easily add or remove worker nodes to handle the changes in workload. This flexibility ensures that your cluster can dynamically scale to meet the needs of your applications
-* High Availability - ROSA Machine Pools supports the creation of 3 replicas of workers across different availability zones. This redundancy helps ensure high availability of applications by distributing workloads.
+* High Availability - ROSA Machine Pools can spread workers across availability zones. This workshop uses a single-AZ pool; production clusters often use three zones for redundancy.
 * Infrastructure Diversity - ROSA Machine Pools allow you to provision worker nodes of different instance types. This enables you to leverage the best kind of instance family for different workloads.
 * Integration with Cluster Autoscaler - ROSA Machine Pools seamlessly integrate with the Cluster Autoscaler feature, which automatically adjusts the number of worker nodes based on the current demand. This integration ensures efficient resource utilization by scaling the cluster up or down as needed, optimizing costs and performance.
 
@@ -30,7 +30,7 @@ rosa list machinepools -c rosa-${GUID}
 [source,text,options=nowrap]
 ----
 ID       AUTOSCALING  REPLICAS  INSTANCE TYPE  LABELS    TAINTS    AVAILABILITY ZONE  SUBNET                    DISK SIZE  VERSION  AUTOREPAIR
-workers  No           2/2       m6a.xlarge                         us-east-2a         subnet-068e9a693eeb96757  300 GiB    4.15.43  Yes
+workers  No           2/2       m6a.xlarge                         us-east-2a         subnet-068e9a693eeb96757  300 GiB    5.0.3    Yes
 ----
 +
 . Now, let's take a look at the nodes inside of the ROSA cluster that have been created according to the instructions provided by the above MachinePool. To do so, run the following command:
@@ -44,8 +44,8 @@ oc get nodes -l "hypershift.openshift.io/nodePool=rosa-${GUID}-workers"
 [source,text,options=nowrap]
 ----
 NAME                                       STATUS   ROLES    AGE    VERSION
-ip-10-0-0-164.us-east-2.compute.internal   Ready    worker   2d2h   v1.28.15+ff493be
-ip-10-0-0-42.us-east-2.compute.internal    Ready    worker   2d2h   v1.28.15+ff493be
+ip-10-0-0-164.us-east-2.compute.internal   Ready    worker   2d2h   v1.36.6
+ip-10-0-0-42.us-east-2.compute.internal    Ready    worker   2d2h   v1.36.6
 ----
 +
 
@@ -56,18 +56,18 @@ To do so, run the following command:
 +
 [source,sh,role=execute]
 ----
-rosa create machinepool -c rosa-${GUID} --replicas 1 --name workshop --instance-type m5.xlarge
+rosa create machinepool -c rosa-${GUID} --replicas 1 --name workshop --instance-type m6a.xlarge
 ----
 +
 .Sample Output
 [source,text,options=nowrap]
 ----
 I: Fetching instance types
-I: Machine pool 'workshop' created successfully on cluster 'rosa-6n4s8'
-I: To view all machine pools, run 'rosa list machinepools -c rosa-6n4s8'
+I: Machine pool 'workshop' created successfully on cluster 'rosa-${GUID}'
+I: To view all machine pools, run 'rosa list machinepools -c rosa-${GUID}'
 ----
 +
-This command adds a single m5.xlarge instance to the first AWS availability zone in the region your cluster is deployed in.
+This command adds a single `m6a.xlarge` worker in the same size class as the default pool (4 vCPU, 16 GiB RAM). `m6a` is a newer AMD-based general-purpose type than legacy `m5` and is typically better price/performance in most ROSA regions. To see what ROSA offers in your region, run `rosa list instance-types --region $(rosa describe cluster -c rosa-${GUID} -o json | jq -r .region)`.
 
 . Now, let's scale up our selected MachinePool from one to two machines.
 To do so, run the following command:
@@ -80,7 +80,7 @@ rosa update machinepool -c rosa-${GUID} --replicas 2 workshop
 .Sample Output
 [source,text,options=nowrap]
 ----
-I: Updated machine pool 'workshop' on cluster 'rosa-6n4s8'
+I: Updated machine pool 'workshop' on cluster 'rosa-${GUID}'
 ----
 
 . Now that we've scaled the new machine pool, we can look at the status of the machine pool using the ROSA command line:
@@ -114,8 +114,8 @@ oc get nodes -l "hypershift.openshift.io/nodePool=rosa-${GUID}-workshop" --watch
 [source,text,options=nowrap]
 ----
 NAME                                      STATUS   ROLES    AGE    VERSION
-ip-10-0-0-74.us-east-2.compute.internal   Ready    worker   46s    v1.29.10+67d3387
-ip-10-0-0-91.us-east-2.compute.internal   Ready    worker   4m1s   v1.29.10+67d3387
+ip-10-0-0-74.us-east-2.compute.internal   Ready    worker   46s    v1.36.6
+ip-10-0-0-91.us-east-2.compute.internal   Ready    worker   4m1s   v1.36.6
 ----
 
 . Let the above command run until all machines are in the *Ready* phase. This means that they are ready and available to run Pods in the cluster. Hit CTRL-C to exit the `oc` command.
@@ -131,7 +131,7 @@ rosa delete machinepool -c rosa-${GUID} workshop --yes
 .Sample Output
 [source,text,options=nowrap]
 ----
-I: Successfully deleted machine pool 'workshop' from cluster 'rosa-6n4s8'
+I: Successfully deleted machine pool 'workshop' from cluster 'rosa-${GUID}'
 ----
 +
 . You can validate that the MachinePool has been deleted by using the `rosa` cli:
@@ -144,8 +144,8 @@ rosa list machinepools -c rosa-${GUID}
 .Sample Output
 [source,text,options=nowrap]
 ----
-ID       AUTOSCALING  REPLICAS  INSTANCE TYPE  LABELS    TAINTS    AVAILABILITY ZONES    SUBNETS    SPOT INSTANCES
-Default  No           2         m5.xlarge                          us-east-2a                       N/A
+ID       AUTOSCALING  REPLICAS  INSTANCE TYPE  LABELS    TAINTS    AVAILABILITY ZONE  SUBNET                    DISK SIZE  VERSION  AUTOREPAIR
+workers  No           2/2       m6a.xlarge                         us-east-2a         subnet-068e9a693eeb96757  300 GiB    5.0.3    Yes
 ----
 
 Congratulations!
