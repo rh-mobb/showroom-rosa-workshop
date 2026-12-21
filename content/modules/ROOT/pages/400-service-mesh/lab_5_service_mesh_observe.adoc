@@ -52,13 +52,13 @@ No problem, run the following command to get the product page URL:
 +
 [source,sh,role=execute]
 ----
-echo "http://$(oc -n istio-system get route istio-ingressgateway -o jsonpath='{.spec.host}')/productpage"
+echo "https://$(oc -n bookinfo get route istio-ingressgateway -o jsonpath='{.spec.host}')/productpage"
 ----
 +
 .Sample Output
 [source,text,options=nowrap]
 ----
-http://istio-ingressgateway-istio-system.apps.rosa-6n4s8.1c1c.p1.openshiftapps.com/productpage
+https://istio-ingressgateway-bookinfo.apps.rosa-6n4s8.1c1c.p1.openshiftapps.com/productpage
 ----
 
 == Observe traffic using the Kiali web console
@@ -66,18 +66,66 @@ http://istio-ingressgateway-istio-system.apps.rosa-6n4s8.1c1c.p1.openshiftapps.c
 Kiali is an observability console for the OpenShift Service Mesh with service mesh configuration and validation capabilities.
 It helps you understand the structure and health of your service mesh by monitoring traffic flow to infer the topology and report errors.
 
-. First, grab the Kiali web console URL.
+Kiali reads metrics from OpenShift user-workload monitoring, which you enabled with the control plane.
+Create the console and grant it access to that monitoring.
+
+. Create the Kiali service account binding and the Kiali resource:
++
+[source,sh,role=execute]
+----
+cat << 'EOF' | oc apply -f -
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kiali-monitoring-rbac
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-monitoring-view
+subjects:
+- kind: ServiceAccount
+  name: kiali-service-account
+  namespace: istio-system
+---
+apiVersion: kiali.io/v1alpha1
+kind: Kiali
+metadata:
+  name: kiali
+  namespace: istio-system
+spec:
+  version: default
+  auth:
+    strategy: openshift
+  external_services:
+    prometheus:
+      auth:
+        type: bearer
+        use_kiali_token: true
+      thanos_proxy:
+        enabled: true
+      url: https://thanos-querier.openshift-monitoring.svc.cluster.local:9091
+EOF
+----
+
+. Wait until the Kiali route exists.
++
+[source,sh,role=execute]
+----
+oc get route -n istio-system kiali
+----
+
+. Grab the Kiali web console URL.
 To do so, run the following command:
 +
 [source,sh,role=execute]
 ----
-echo "https://$(oc get routes -n istio-system kiali -o jsonpath='{.spec.host}')/console"
+echo "https://$(oc get route -n istio-system kiali -o jsonpath='{.spec.host}{.spec.path}')"
 ----
 +
 .Sample Output
 [source,text,options=nowrap]
 ----
-https://kiali-istio-system.apps.rosa-6n4s8.1c1c.p1.openshiftapps.com/console
+https://kiali-istio-system.apps.rosa-6n4s8.1c1c.p1.openshiftapps.com
 ----
 
 . Next, navigate to that URL in your web browser and click the `Login With OpenShift` button.
@@ -103,7 +151,7 @@ To do so, run the following command in your terminal:
 +
 [source,sh,role=execute]
 ----
-while true; do curl -sSL "http://$(oc -n istio-system get route istio-ingressgateway -o jsonpath='{.spec.host}')/productpage" | head -n 5; sleep 1; done
+while true; do curl -skL "https://$(oc -n bookinfo get route istio-ingressgateway -o jsonpath='{.spec.host}')/productpage" | head -n 5; sleep 1; done
 ----
 +
 Leave the loop running and proceed to the next steps.

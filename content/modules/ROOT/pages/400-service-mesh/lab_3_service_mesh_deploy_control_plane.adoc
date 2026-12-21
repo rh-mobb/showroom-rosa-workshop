@@ -1,129 +1,226 @@
 == Deploy Control Plane
 
-[WARNING]
-====
-This workshop was built with Red Hat OpenShift Service Mesh 2. It is not yet compatible with Service Mesh 3. Please ensure you are using version 2 for this workshop.
-====
+Red Hat OpenShift Service Mesh 3 adds a transparent layer on existing distributed applications without requiring any changes to the service code.
+You add a sidecar proxy to each pod in the mesh. The proxy intercepts network communication between microservices.
+You configure and manage the mesh with an `Istio` resource. A second resource, `IstioCNI`, programs the network for those sidecars.
+To learn more, review the https://docs.redhat.com/en/documentation/red_hat_openshift_service_mesh/3.5[OpenShift Service Mesh 3.5 documentation,window=_blank].
 
-Based on the open source Istio project, Red Hat OpenShift Service Mesh adds a transparent layer on existing distributed applications without requiring any changes to the service code.
-You add Red Hat OpenShift Service Mesh support to services by deploying a special sidecar proxy to relevant services in the mesh that intercepts all network communication between microservices.
-You configure and manage the Service Mesh using the Service Mesh control plane features.
-To learn more about the OpenShift Service Mesh, review the https://docs.openshift.com/rosa/service_mesh/v2x/ossm-about.html[OpenShift documentation,window=_blank].
+The worker nodes in this cluster run Red Hat Enterprise Linux CoreOS 10.
+On those nodes the mesh has to use nftables.
+Both resources below set `nativeNftables: true`.
+The Istio version `v1.31.5` is the version shipped with Service Mesh 3.5.
+If the *Create Istio* form in the console shows a different version, use that version in both resources.
 
-. First, let's create a project (namespace) for us to deploy the service mesh control plane into.
-To do so, run the following command:
+. Create a project for the control plane and a project for the CNI plugin:
 +
 [source,sh,role=execute]
 ----
 oc new-project istio-system
-----
-+
-.Sample Output
-[source,text,options=nowrap]
-----
-Now using project "istio-system" on server "https://api.rosa-6n4s8.1c1c.p1.openshiftapps.com:6443".
-
-You can add applications to this project with the 'new-app' command. For example, try:
-
-    oc new-app rails-postgresql-example
-
-to build a new example application in Ruby. Or use kubectl to deploy a simple Kubernetes application:
-
-    kubectl create deployment hello-node --image=k8s.gcr.io/e2e-test-images/agnhost:2.33 -- /agnhost serve-hostname
+oc new-project istio-cni
 ----
 
-. Next, let's deploy the service mesh control plane.
-To do so, run the following command:
+. Create the control plane:
 +
 [source,sh,role=execute]
 ----
-cat << EOF | oc apply -f -
----
-apiVersion: maistra.io/v2
-kind: ServiceMeshControlPlane
+cat << 'EOF' | oc apply -f -
+apiVersion: sailoperator.io/v1
+kind: Istio
 metadata:
-  name: basic
-  namespace: istio-system
+  name: default
 spec:
-  version: v2.6
-  security:
-    identity:
-      type: ThirdParty
-  tracing:
-    type: Jaeger
-    sampling: 10000
-  addons:
-    jaeger:
-      name: jaeger
-      install:
-        storage:
-          type: Memory
-    kiali:
-      enabled: true
-      name: kiali
-    grafana:
-      enabled: true
+  namespace: istio-system
+  version: v1.31.5
+  values:
+    global:
+      nativeNftables: true
 EOF
 ----
 +
 .Sample Output
 [source,text,options=nowrap]
 ----
-servicemeshcontrolplane.maistra.io/basic created
+istio.sailoperator.io/default created
 ----
-+
-[WARNING]
-====
-If you receive an error that is similar to the below error, ensure your operators have finished installing and try again:
 
-[source,texinfo]
-----
-Internal error occurred: failed calling webhook "smcp.mutation.maistra.io": failed to call webhook: Post "https://maistra-admission-controller.openshift-operators.svc:443/mutate-smcp?timeout=10s": dial tcp 10.128.2.63:11999: connect: connection refused
-----
-====
-
-. Next, let's watch the progress of the service mesh control plane rollout.
-To do so, run run the following command:
+. Create the CNI plugin:
 +
 [source,sh,role=execute]
 ----
-watch oc get pods -n istio-system
+cat << 'EOF' | oc apply -f -
+apiVersion: sailoperator.io/v1
+kind: IstioCNI
+metadata:
+  name: default
+spec:
+  namespace: istio-cni
+  version: v1.31.5
+  values:
+    global:
+      nativeNftables: true
+EOF
 ----
 +
 .Sample Output
 [source,text,options=nowrap]
 ----
-Every 2.0s: oc get pods -n istio-system                                                                                   bastion.6n4s8.internal: Wed Apr 19 22:43:25 2023
-
-NAME                                   READY   STATUS    RESTARTS   AGE
-grafana-5bb7dfcdc9-822b5               2/2     Running   0          2m26s
-istio-egressgateway-66488675c4-svskn   1/1     Running   0          2m27s
-istio-ingressgateway-6f8dd889f-q6p7z   1/1     Running   0          2m27s
-istiod-basic-877565cbf-tt9rt           1/1     Running   0          2m54s
-jaeger-85c5d7c6c4-fnbm2                2/2     Running   0          2m22s
-kiali-59956d7bb8-jzvnf                 1/1     Running   0          100s
-prometheus-7db5b74ddf-5dgw6            2/2     Running   0          2m41s
-wasm-cacher-basic-58894856d5-jhwvm     1/1     Running   0          2m8s
+istiocni.sailoperator.io/default created
 ----
-+
-Once all the pods are running (like in the example above), hit Ctrl-C and proceed to the next step.
 
-. Next, let's verify that the service mesh control plane is successfully installed.
-To do so, run the following command:
+. Wait until both resources are Healthy.
 +
 [source,sh,role=execute]
 ----
-oc -n istio-system get smcp
+oc get istio,istiocni
 ----
 +
 .Sample Output
 [source,text,options=nowrap]
 ----
-NAME    READY   STATUS            PROFILES      VERSION   AGE
-basic   10/10   ComponentsReady   ["default"]   2.2.6     3m18s
+NAME                           STATUS    VERSION
+istio.sailoperator.io/default  Healthy   v1.31.5
+
+NAME                              STATUS
+istiocni.sailoperator.io/default  Healthy
 ----
 +
-The installation has finished successfully when the STATUS column says `ComponentsReady`.
+`istiod` runs in `istio-system`.
+The CNI pods run in `istio-cni`.
++
+[source,sh,role=execute]
+----
+oc get pods -n istio-system
+oc get pods -n istio-cni
+----
++
+Continue when `istiod` is Running and the CNI pods are Running.
+
+Service Mesh 3 does not install its own Prometheus.
+Kiali reads mesh metrics from OpenShift user-workload monitoring.
+Enable that monitoring and tell the mesh to expose Prometheus metrics.
+
+. Enable user-workload monitoring:
++
+[source,sh,role=execute]
+----
+cat << 'EOF' | oc apply -f -
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-monitoring-config
+  namespace: openshift-monitoring
+data:
+  config.yaml: |
+    enableUserWorkload: true
+EOF
+----
+
+. Wait until the user-workload monitoring pods are running.
+This can take a few minutes.
++
+[source,sh,role=execute]
+----
+oc get pods -n openshift-user-workload-monitoring
+----
+
+. Turn on Prometheus metrics for the mesh:
++
+[source,sh,role=execute]
+----
+cat << 'EOF' | oc apply -f -
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: enable-prometheus-metrics
+  namespace: istio-system
+spec:
+  metrics:
+  - providers:
+    - name: prometheus
+EOF
+----
+
+. Scrape the control plane.
+OpenShift monitoring only scrapes a namespace when the monitor object is in that namespace.
++
+[source,sh,role=execute]
+----
+cat << 'EOF' | oc apply -f -
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: istiod-monitor
+  namespace: istio-system
+spec:
+  selector:
+    matchLabels:
+      istio: pilot
+  endpoints:
+  - port: http-monitoring
+    interval: 30s
+EOF
+----
+
+. Scrape the proxies in the control plane namespace.
+The same `PodMonitor` is created in the application namespace in the next lab.
++
+[source,sh,role=execute]
+----
+cat << 'EOF' | oc apply -f -
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: istio-proxies-monitor
+  namespace: istio-system
+spec:
+  selector:
+    matchExpressions:
+    - key: istio-prometheus-ignore
+      operator: DoesNotExist
+  podMetricsEndpoints:
+  - path: /stats/prometheus
+    interval: 30s
+    relabelings:
+    - action: keep
+      sourceLabels: [__meta_kubernetes_pod_container_name]
+      regex: istio-proxy
+    - action: keep
+      sourceLabels: [__meta_kubernetes_pod_annotationpresent_prometheus_io_scrape]
+    - action: replace
+      sourceLabels:
+      - __meta_kubernetes_pod_annotation_prometheus_io_port
+      - __meta_kubernetes_pod_ip
+      regex: (\d+);(([A-Fa-f0-9]{1,4}::?){1,7}[A-Fa-f0-9]{1,4})
+      replacement: '[$2]:$1'
+      targetLabel: __address__
+    - action: replace
+      sourceLabels:
+      - __meta_kubernetes_pod_annotation_prometheus_io_port
+      - __meta_kubernetes_pod_ip
+      regex: (\d+);((([0-9]+?)(\.|$)){4})
+      replacement: '$2:$1'
+      targetLabel: __address__
+    - sourceLabels:
+      - __meta_kubernetes_pod_label_app_kubernetes_io_name
+      - __meta_kubernetes_pod_label_app
+      separator: ";"
+      targetLabel: app
+      action: replace
+      regex: "(.+);.*|.*;(.+)"
+      replacement: "${1}${2}"
+    - sourceLabels:
+      - __meta_kubernetes_pod_label_app_kubernetes_io_version
+      - __meta_kubernetes_pod_label_version
+      separator: ";"
+      targetLabel: version
+      action: replace
+      regex: "(.+);.*|.*;(.+)"
+      replacement: "${1}${2}"
+    - sourceLabels: [__meta_kubernetes_namespace]
+      action: replace
+      targetLabel: namespace
+EOF
+----
 
 Congratulations!
 You've successfully deployed the OpenShift Service Mesh control plane to your cluster.

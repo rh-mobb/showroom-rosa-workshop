@@ -1,26 +1,17 @@
 == Operator Overview
 
-[WARNING]
-====
-This workshop was built with Red Hat OpenShift Service Mesh 2. It is not yet compatible with Service Mesh 3. Please ensure you are using version 2 for this workshop.
-====
-
-Red Hat OpenShift Service Mesh requires the following four Operators:
+Red Hat OpenShift Service Mesh 3 uses two operators:
 
 [WARNING]
 ====
-Before moving on, ensure you have deployed all four of these operators; you'll find the steps to do so below.
+Install both operators before you continue. Use the Red Hat operators on the `stable` channel. Do not install the community operators, and do not install Red Hat OpenShift Service Mesh 2.
 ====
 
-* *OpenShift Elasticsearch Operator* - Provides database storage for tracing and logging with the distributed tracing platform.
-It is based on the open core Elasticsearch project. Use the `stable` channel.
-* *Red Hat OpenShift distributed tracing platform* - Provides distributed tracing to monitor and troubleshoot transactions in complex distributed systems.
-It is based on the open source Jaeger project. Use the `stable` channel.
-* *Kiali Operator* - Provides observability for your service mesh.
-Allows you to view configurations, monitor traffic, and analyze traces in a single console.
-It is based on the open source Kiali project. Use the `stable` channel.
-* *Red Hat OpenShift Service Mesh 2* - Allows you to connect, secure, control, and observe the microservices that comprise your applications.
-The Service Mesh Operator defines and monitors the ServiceMeshControlPlane resources that manage the deployment, updating, and deletion of the Service Mesh components. It is based on the open source Istio project. Use the `stable` channel.
+* *Red Hat OpenShift Service Mesh 3* - Installs and manages the Istio control plane and the Istio CNI plugin.
+The operator watches `Istio` and `IstioCNI` resources. Use the `stable` channel.
+* *Kiali Operator* - Provides the Kiali console for your service mesh.
+Kiali shows the mesh topology, traffic, and configuration.
+Install the operator named *Kiali Operator provided by Red Hat*. Use the `stable` channel.
 
 === Operator installation Procedure
 
@@ -46,15 +37,14 @@ image::operatorhub.png[Software Catalog]
 Community versions of the Operators are not supported.
 . Click *Install*.
 . On the *Install Operator* page for each Operator, accept the default settings.
+The default installs the operator in `openshift-operators` for all namespaces on the `stable` channel.
 . Click *Install*.
-. Wait until the Operator has installed before repeating the steps for the next Operator in the list.
+. Wait until the Operator has installed before repeating the steps for the second Operator.
 +
 image::operatorhub-click-install.png[Operator Install]
 
-* The **OpenShift Elasticsearch Operator** is installed in the `openshift-operators-redhat` namespace and is available for all namespaces in the cluster.
-* The **Red Hat OpenShift distributed tracing platform** is installed in the `openshift-distributed-tracing` namespace and is available for all namespaces in the cluster.
-* The **Kiali Operator (Provided by Red Hat)** and **Red Hat OpenShift Service Mesh 2** operators are installed in the `openshift-operators` namespace and are available for all namespaces in the cluster.
+* *Red Hat OpenShift Service Mesh 3* and *Kiali Operator provided by Red Hat* are both installed in the `openshift-operators` namespace and are available for all namespaces in the cluster.
 
-. After all you have installed all four Operators, click *Ecosystem → Installed Operators* to verify that your Operators installed.
+. After you have installed both Operators, click *Ecosystem → Installed Operators* to verify that your Operators installed.
 +
 image::show-installed-operators.png[Installed Operators]

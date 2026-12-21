@@ -24,11 +24,11 @@ to build a new example application in Ruby. Or use kubectl to deploy a simple Ku
     kubectl create deployment hello-node --image=k8s.gcr.io/e2e-test-images/agnhost:2.33 -- /agnhost serve-hostname
 ----
 
-. Next, let's label that project (namespace) to enable the service mesh injection for all applications in the project.
+. Label the project so the mesh discovers it and injects a sidecar into new pods.
 +
 [source,sh,role=execute]
 ----
-oc label namespace bookinfo istio-injection=enabled
+oc label namespace bookinfo istio-discovery=enabled istio-injection=enabled
 ----
 +
 .Sample Output
@@ -36,47 +36,10 @@ oc label namespace bookinfo istio-injection=enabled
 ----
 namespace/bookinfo labeled
 ----
-
-. Even though we've enabled service mesh injection in the project, we also need to add our project (namespace) to the `ServiceMeshMemberRoll`, which limits the scope of the service mesh control plane to only projects in the member roll.
-To add the project to the `ServiceMeshMemberRoll`, run the following command:
 +
-[source,sh,role=execute]
-----
-cat << EOF | oc apply -f -
----
-apiVersion: maistra.io/v1
-kind: ServiceMeshMemberRoll
-metadata:
-  name: default
-  namespace: istio-system
-spec:
-  members:
-  - bookinfo
-EOF
-----
-+
-.Sample Output
-[source,text,options=nowrap]
-----
-servicemeshmemberroll.maistra.io/default created
-----
-
-. Next, let's verify the `ServiceMeshMemberRoll` was created successfully.
-To do so, run the following command:
-+
-[source,sh,role=execute]
-----
-oc -n istio-system get smmr -o wide
-----
-+
-.Sample Output
-[source,text,options=nowrap]
-----
-NAME      READY   STATUS       AGE   MEMBERS
-default   1/1     Configured   20s   ["bookinfo"]
-----
-+
-The service mesh member roll was successfully configured when the STATUS column is `Configured` and your project shows up in the MEMBERS column.
+Apply this label before creating the application pods.
+Injection happens when a pod is created.
+A pod that already exists stays at `1/1` until it is recreated.
 
 === Deploy our test workload
 
@@ -113,13 +76,120 @@ You may ignore any warnings.
 Interested in seeing the configuration you're deploying?
 Check it out on GitHub https://raw.githubusercontent.com/rhpds/showroom-rosa-workshop/refs/heads/main/content/modules/ROOT/assets/scripts/bookinfo.yaml[here,window=_blank].
 
-. Now, let's create the service mesh ingress gateway.
-To do so, run the following command:
+. Service Mesh 3 does not create an ingress gateway for you.
+Create one in the `bookinfo` project.
+The namespace label injects the gateway proxy into this deployment.
 +
 [source,sh,role=execute]
 ----
-oc -n bookinfo apply -f \
-  https://raw.githubusercontent.com/rhpds/showroom-rosa-workshop/refs/heads/main/content/modules/ROOT/assets/scripts/bookinfo-gateway.yaml
+cat << 'EOF' | oc apply -n bookinfo -f -
+apiVersion: v1
+kind: Service
+metadata:
+  name: istio-ingressgateway
+spec:
+  type: ClusterIP
+  selector:
+    istio: ingressgateway
+  ports:
+  - name: http2
+    port: 80
+    targetPort: 8080
+  - name: https
+    port: 443
+    targetPort: 8443
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: istio-ingressgateway
+spec:
+  selector:
+    matchLabels:
+      istio: ingressgateway
+  template:
+    metadata:
+      annotations:
+        inject.istio.io/templates: gateway
+      labels:
+        istio: ingressgateway
+        sidecar.istio.io/inject: "true"
+    spec:
+      containers:
+      - name: istio-proxy
+        image: auto
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: istio-ingressgateway-sds
+rules:
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["get", "watch", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: istio-ingressgateway-sds
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: istio-ingressgateway-sds
+subjects:
+- kind: ServiceAccount
+  name: default
+EOF
+----
+
+. Send Bookinfo traffic through that gateway.
+The gateway pod listens on port 8080, which is the target port of the Service.
++
+[source,sh,role=execute]
+----
+cat << 'EOF' | oc apply -n bookinfo -f -
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: bookinfo-gateway
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+  - port:
+      number: 8080
+      name: http
+      protocol: HTTP
+    hosts:
+    - "*"
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: bookinfo
+spec:
+  hosts:
+  - "*"
+  gateways:
+  - bookinfo-gateway
+  http:
+  - match:
+    - uri:
+        exact: /productpage
+    - uri:
+        prefix: /static
+    - uri:
+        exact: /login
+    - uri:
+        exact: /logout
+    - uri:
+        prefix: /api/v1/products
+    route:
+    - destination:
+        host: productpage
+        port:
+          number: 9080
+EOF
 ----
 +
 .Sample Output
@@ -148,6 +218,67 @@ destinationrule.networking.istio.io/ratings created
 destinationrule.networking.istio.io/details created
 ----
 
+. Scrape the Bookinfo proxies.
+This is the same `PodMonitor` created for `istio-system`, created again in `bookinfo`.
++
+[source,sh,role=execute]
+----
+cat << 'EOF' | oc apply -f -
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: istio-proxies-monitor
+  namespace: bookinfo
+spec:
+  selector:
+    matchExpressions:
+    - key: istio-prometheus-ignore
+      operator: DoesNotExist
+  podMetricsEndpoints:
+  - path: /stats/prometheus
+    interval: 30s
+    relabelings:
+    - action: keep
+      sourceLabels: [__meta_kubernetes_pod_container_name]
+      regex: istio-proxy
+    - action: keep
+      sourceLabels: [__meta_kubernetes_pod_annotationpresent_prometheus_io_scrape]
+    - action: replace
+      sourceLabels:
+      - __meta_kubernetes_pod_annotation_prometheus_io_port
+      - __meta_kubernetes_pod_ip
+      regex: (\d+);(([A-Fa-f0-9]{1,4}::?){1,7}[A-Fa-f0-9]{1,4})
+      replacement: '[$2]:$1'
+      targetLabel: __address__
+    - action: replace
+      sourceLabels:
+      - __meta_kubernetes_pod_annotation_prometheus_io_port
+      - __meta_kubernetes_pod_ip
+      regex: (\d+);((([0-9]+?)(\.|$)){4})
+      replacement: '$2:$1'
+      targetLabel: __address__
+    - sourceLabels:
+      - __meta_kubernetes_pod_label_app_kubernetes_io_name
+      - __meta_kubernetes_pod_label_app
+      separator: ";"
+      targetLabel: app
+      action: replace
+      regex: "(.+);.*|.*;(.+)"
+      replacement: "${1}${2}"
+    - sourceLabels:
+      - __meta_kubernetes_pod_label_app_kubernetes_io_version
+      - __meta_kubernetes_pod_label_version
+      separator: ";"
+      targetLabel: version
+      action: replace
+      regex: "(.+);.*|.*;(.+)"
+      replacement: "${1}${2}"
+    - sourceLabels: [__meta_kubernetes_namespace]
+      action: replace
+      targetLabel: namespace
+EOF
+----
+
 === Verifying the Bookinfo installation
 
 . First, let's verify that all pods are running and ready by running the following command:
@@ -160,13 +291,41 @@ oc -n bookinfo get pods
 .Sample Output
 [source,text,options=nowrap]
 ----
-NAME                              READY   STATUS    RESTARTS   AGE
-details-v1-7d55897577-gvwm5       2/2     Running   0          98s
-productpage-v1-8648b7c9b5-txfvk   2/2     Running   0          96s
-ratings-v1-84599899df-twc8g       2/2     Running   0          97s
-reviews-v1-59647cf6c-pbrn8        2/2     Running   0          97s
-reviews-v2-5fc469b4ff-fp4fn       2/2     Running   0          97s
-reviews-v3-7d84688cc9-kktpt       2/2     Running   0          97s
+NAME                                      READY   STATUS    RESTARTS   AGE
+details-v1-7d55897577-gvwm5               2/2     Running   0          98s
+istio-ingressgateway-66f4d8c8f4-k2p9m     1/1     Running   0          70s
+productpage-v1-8648b7c9b5-txfvk           2/2     Running   0          96s
+ratings-v1-84599899df-twc8g               2/2     Running   0          97s
+reviews-v1-59647cf6c-pbrn8                2/2     Running   0          97s
+reviews-v2-5fc469b4ff-fp4fn               2/2     Running   0          97s
+reviews-v3-7d84688cc9-kktpt               2/2     Running   0          97s
+----
++
+The application pods show `2/2` because each one has an application container and an `istio-proxy` sidecar.
+The ingress gateway shows `1/1`.
+Its only container is the gateway proxy.
+
+. Expose the gateway with a route.
+The route terminates TLS at the edge so the console and the browser can open it with HTTPS.
++
+[source,sh,role=execute]
+----
+cat << 'EOF' | oc apply -f -
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: istio-ingressgateway
+  namespace: bookinfo
+spec:
+  to:
+    kind: Service
+    name: istio-ingressgateway
+  port:
+    targetPort: http2
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Allow
+EOF
 ----
 
 . Next, let's get the URL for the product page.
@@ -174,15 +333,15 @@ To do so, run the following command:
 +
 [source,sh,role=execute]
 ----
-echo "http://$(oc -n istio-system get route istio-ingressgateway -o jsonpath='{.spec.host}')/productpage"
+echo "https://$(oc -n bookinfo get route istio-ingressgateway -o jsonpath='{.spec.host}')/productpage"
 ----
 +
 .Sample Output
 [source,text,options=nowrap]
 ----
-http://istio-ingressgateway-istio-system.apps.rosa-6n4s8.1c1c.p1.openshiftapps.com/productpage
+https://istio-ingressgateway-bookinfo.apps.rosa-6n4s8.1c1c.p1.openshiftapps.com/productpage
 ----
 
-. Copy and paste the URL provided in the previous step into your web browser and verify the Bookinfo product page is successfully deployed. Remember, if you get "Application not found" check to see if your browser has changed your http to and https!
+. Copy and paste the URL provided in the previous step into your web browser and verify the Bookinfo product page is successfully deployed.
 +
 You should see a book review of "The Comedy of Errors".

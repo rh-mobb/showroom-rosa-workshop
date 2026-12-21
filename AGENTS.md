@@ -54,7 +54,7 @@ utilities/lab-build && utilities/lab-serve
 
 Keep both branches in `lab_2_cluster_creation.adoc` working: empty `rosa_openshift_console_url` locally without `SHOWROOM_USER_DATA`, populated when user data is merged or on RHPDS.
 
-The Service Mesh section is OpenShift Service Mesh 2. The introduction page says it is not compatible with Service Mesh 3.
+The Service Mesh section is OpenShift Service Mesh 3 in sidecar mode. The control plane is an `Istio` and `IstioCNI` pair with `nativeNftables: true`, because the ROSA 5 workers are RHCOS 10. Kiali uses OpenShift user-workload monitoring. There is no Elasticsearch or Jaeger install.
 
 ## Local cluster loop
 

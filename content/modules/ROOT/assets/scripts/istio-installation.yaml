@@ -1,24 +1,21 @@
-apiVersion: maistra.io/v2
-kind: ServiceMeshControlPlane
+apiVersion: sailoperator.io/v1
+kind: Istio
 metadata:
-  name: basic
-  namespace: istio-system
+  name: default
 spec:
-  version: v2.6
-  security:
-    identity:
-      type: ThirdParty  #required setting for ROSA
-  tracing:
-    type: Jaeger
-    sampling: 10000
-  addons:
-    jaeger:
-      name: jaeger
-      install:
-        storage:
-          type: Memory
-    kiali:
-      enabled: true
-      name: kiali
-    grafana:
-      enabled: true
+  namespace: istio-system
+  version: v1.31.5
+  values:
+    global:
+      nativeNftables: true
+---
+apiVersion: sailoperator.io/v1
+kind: IstioCNI
+metadata:
+  name: default
+spec:
+  namespace: istio-cni
+  version: v1.31.5
+  values:
+    global:
+      nativeNftables: true

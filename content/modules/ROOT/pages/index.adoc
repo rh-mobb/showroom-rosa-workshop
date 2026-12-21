@@ -11,6 +11,6 @@ Welcome to the Building a Modern Application Platform workshop. In this workshop
 - Deploy an application that uses AWS IAM Roles for Service Accounts and AWS STS to connect to an Amazon DynamoDB table.
 - Make an application on OpenShift scalable and resistant to node failures and upgrades
 - Deploy an application using CI/CD tooling, including OpenShift GitOps and Source-to-Image, and use labels for deterministic app placement on nodes.
-- Learn how to use OpenShift Service Mesh for application observability and tracing
+- Learn how to use OpenShift Service Mesh for application observability
 
 After completing this workshop, attendees will have a comprehensive understanding of key concepts related to architecting modern cloud application platforms and will have gained hands-on experience implementing key concepts directly within the lab's provided AWS infrastructure.
